@@ -1,0 +1,415 @@
+```html
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Rubik 3D 3x3 - 1v1 AI Arena</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Font Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+      background-color: #eef2f7;
+      background-image: radial-gradient(circle at 42% 38%, #f8fafc 0%, #eef2f7 55%, #dce4ee 100%);
+      color: #1e293b;
+    }
+    #app-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+    #canvas-container {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      touch-action: none;
+    }
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+    }
+    .cube-btn {
+      transition: transform 0.05s ease, background-color 0.1s ease, box-shadow 0.05s ease;
+      box-shadow: 0 2px 0 rgba(15, 23, 42, 0.14), 0 4px 8px rgba(15, 23, 42, 0.06);
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .cube-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 0 0 rgba(15, 23, 42, 0.14);
+    }
+    .face-btn-u { border-top: 3px solid #64748b; }
+    .face-btn-d { border-top: 3px solid #eab308; }
+    .face-btn-r { border-top: 3px solid #e11d48; }
+    .face-btn-l { border-top: 3px solid #f97316; }
+    .face-btn-f { border-top: 3px solid #16a34a; }
+    .face-btn-b { border-top: 3px solid #2563eb; }
+
+    .key-badge {
+      position: absolute;
+      top: 3px;
+      right: 4px;
+      font-size: 9px;
+      line-height: 1;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-weight: 800;
+      padding: 2px 4px;
+      border-radius: 4px;
+      background: rgba(15, 23, 42, 0.08);
+      color: #334155;
+    }
+
+    #bot-canvas-wrap {
+      width: 132px;
+      height: 132px;
+      border-radius: 16px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(8px);
+      border: 2px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14);
+    }
+    @media (min-width: 768px) {
+      #bot-canvas-wrap {
+        width: 160px;
+        height: 160px;
+      }
+    }
+
+    @keyframes pulseUrgent {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+    .inspection-urgent {
+      animation: pulseUrgent 0.55s ease-in-out infinite;
+    }
+
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.35); border-radius: 999px; }
+  </style>
+</head>
+<body>
+  <div id="app-container">
+    <!-- 3D Main Viewport -->
+    <div id="canvas-container"></div>
+
+    <!-- Banner Đếm Ngược 15s Nhìn Đề -->
+    <div id="inspection-banner" class="hidden fixed top-28 sm:top-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+      <div id="inspection-banner-inner" class="px-5 py-2 rounded-2xl shadow-xl border-2 border-white bg-indigo-600/95 text-white font-black text-base sm:text-xl tracking-wide flex items-center gap-2 backdrop-blur-md">
+        <span>👀</span>
+        <span id="inspection-banner-text">NHÌN ĐỀ: 15s</span>
+      </div>
+    </div>
+
+    <!-- Top HUD -->
+    <header class="relative z-20 w-full px-2.5 pt-2.5 sm:px-4 sm:pt-3 pointer-events-none">
+      <div class="max-w-7xl mx-auto flex flex-col gap-2">
+        <!-- Row 1: Brand, Stats & Action Buttons -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pointer-events-auto">
+          <div class="glass-panel rounded-2xl px-3 py-1.5 flex items-center gap-2.5">
+            <div class="flex items-center gap-1.5">
+              <span class="w-3 h-3 rounded-sm bg-emerald-500 inline-block"></span>
+              <span class="font-extrabold text-sm sm:text-base tracking-tight text-slate-800">Rubik 3D Arena</span>
+            </div>
+            <div class="h-4 w-px bg-slate-300"></div>
+            <div class="text-xs sm:text-sm font-semibold text-slate-700 flex items-center gap-2">
+              <span>Kỉ lục: <b id="pb-val" class="text-emerald-600">--</b></span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="btn-find-match" class="cube-btn bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm px-3 py-2 rounded-xl flex items-center gap-1.5">
+              <span>⚔️</span> Tìm trận 1v1
+            </button>
+            <button id="btn-scramble" class="cube-btn bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs sm:text-sm px-2.5 py-2 rounded-xl border border-slate-200">
+              Scramble
+            </button>
+            <button id="btn-reset" class="cube-btn bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs sm:text-sm px-2.5 py-2 rounded-xl border border-slate-200">
+              Reset
+            </button>
+            <button id="btn-skin" class="cube-btn bg-slate-800 hover:bg-slate-900 text-white font-semibold text-xs sm:text-sm px-2.5 py-2 rounded-xl">
+              Kiểu: <span id="skin-label">Đen bo tròn (nắp tâm tròn)</span>
+            </button>
+            <button id="btn-sound" class="cube-btn bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs sm:text-sm px-2.5 py-2 rounded-xl border border-slate-200" title="Bật/tắt âm thanh xoay">
+              🔊
+            </button>
+          </div>
+        </div>
+
+        <!-- Row 2: Timer, Moves & Scramble -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pointer-events-auto">
+          <div class="glass-panel rounded-2xl px-3.5 py-1.5 flex items-baseline gap-3">
+            <span id="inspection-badge" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">Nhìn đề</span>
+            <span id="timer-display" class="font-mono font-black text-xl sm:text-2xl text-slate-900 tabular-nums">0.00</span>
+            <span class="text-xs sm:text-sm font-semibold text-slate-600">Moves: <b id="moves-display" class="text-slate-900">0</b></span>
+            <span id="match-status-badge" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">1v1</span>
+          </div>
+
+          <div class="glass-panel rounded-xl px-3 py-1.5 flex-1 min-w-[200px] max-w-2xl overflow-hidden">
+            <div id="scramble-display" class="text-[11px] sm:text-xs font-mono font-semibold text-slate-700 truncate">
+              Nhấn "Tìm trận 1v1" hoặc "Scramble" để bắt đầu
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Bottom Left: Bot 1v1 Live 3D Mini Cube -->
+    <div id="bot-pip" class="fixed left-2.5 bottom-3 sm:left-4 sm:bottom-4 z-20 flex flex-col gap-1.5 pointer-events-auto">
+      <div class="glass-panel rounded-xl px-2.5 py-1.5 text-[11px] sm:text-xs flex flex-col gap-0.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-extrabold text-slate-800 truncate max-w-[110px]" id="bot-name">Bot AI</span>
+          <span class="font-mono font-bold text-slate-500 text-[10px]" id="bot-speed">-- ms</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10px] font-semibold text-slate-500" id="bot-status-text">Sẵn sàng</span>
+          <span class="font-mono font-bold text-slate-900" id="bot-timer">0.00</span>
+        </div>
+      </div>
+      <div id="bot-canvas-wrap" class="relative">
+        <div id="bot-canvas-container" class="w-full h-full"></div>
+        <div class="absolute bottom-1 right-1.5 bg-slate-900/75 text-white text-[10px] font-mono px-1.5 py-0.5 rounded-md">
+          <span id="bot-moves">0</span> mv
+        </div>
+        <div id="bot-idle-overlay" class="absolute inset-0 bg-white/75 flex flex-col items-center justify-center text-center p-2">
+          <span class="text-xl">🤖</span>
+          <span class="text-[10px] font-bold text-slate-700 leading-tight mt-1">20 Bot AI<br>450–1400ms</span>
+        </div>
+        <div id="bot-inspect-overlay" class="hidden absolute top-1.5 left-1.5 bg-amber-500/95 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full shadow">
+          👀 Nhìn đề
+        </div>
+      </div>
+    </div>
+
+    <!-- Right-side Control Panel -->
+    <aside class="fixed right-2 sm:right-4 bottom-3 sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 z-20 w-[184px] sm:w-[216px] max-h-[78vh] overflow-y-auto glass-panel rounded-2xl p-2.5 flex flex-col gap-2.5 pointer-events-auto">
+      <!-- Toggle Control Mode -->
+      <button id="btn-mode" class="cube-btn w-full bg-amber-500 hover:bg-amber-600 text-white font-bold text-[11px] sm:text-xs py-1.5 px-2 rounded-xl flex items-center justify-center gap-1">
+        <span>🎮</span>
+        <span id="mode-label">Theo góc nhìn</span>
+      </button>
+
+      <!-- Whole-Cube Rotation Controls -->
+      <div>
+        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 text-center mb-1">Xoay cả khối</div>
+        <div class="grid grid-cols-3 gap-1.5 items-center justify-items-center">
+          <div></div>
+          <button data-rot="x" class="cube-btn relative w-full h-10 bg-white hover:bg-slate-50 rounded-xl font-black text-slate-800 text-base border border-slate-200 flex items-center justify-center">
+            ↑
+          </button>
+          <div></div>
+          <button data-rot="y" class="cube-btn relative w-full h-10 bg-white hover:bg-slate-50 rounded-xl font-black text-slate-800 text-base border border-slate-200 flex items-center justify-center">
+            ←
+          </button>
+          <button data-rot="x'" class="cube-btn relative w-full h-10 bg-white hover:bg-slate-50 rounded-xl font-black text-slate-800 text-base border border-slate-200 flex items-center justify-center">
+            ↓
+          </button>
+          <button data-rot="y'" class="cube-btn relative w-full h-10 bg-white hover:bg-slate-50 rounded-xl font-black text-slate-800 text-base border border-slate-200 flex items-center justify-center">
+            →
+          </button>
+        </div>
+      </div>
+
+      <!-- 12 Face Turn Controls with csTimer Key Badges -->
+      <div>
+        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 text-center mb-1">Xoay mặt (csTimer)</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-move="U" class="cube-btn face-btn-u relative h-11 bg-white hover:bg-slate-50 rounded-xl font-extrabold text-sm text-slate-900 border border-slate-200 flex items-center justify-center">
+            U <span class="key-badge">J</span>
+          </button>
+          <button data-move="U'" class="cube-btn face-btn-u relative h-11 bg-white hover:bg-slate-50 rounded-xl font-extrabold text-sm text-slate-900 border border-slate-200 flex items-center justify-center">
+            U' <span class="key-badge">F</span>
+          </button>
+
+          <button data-move="R" class="cube-btn face-btn-r relative h-11 bg-white hover:bg-slate-50 rounded-xl font-extrabold text-sm text-slate-900 border border-slate-200 flex items-center justify-center">
+            R <span class="key-badge">I</span>
+          </button>
+          <button data-move="R'" class="cube-btn face-btn-r relative h-11 bg-white hover:bg-slate-50 rounded-xl font-extrabold text-sm text-slate-900 border border-slate-200 flex items-center justify-center">
+            R' <span class="key-badge">K</span>
+          </button>
+
+          <button data-move="L" class="cube-btn face-btn-l relative h-11 bg-white hover:bg-slate-50 rounded-xl font-extrabold text-sm text-slate-900 border border-slate-200 flex items-center justify-center">
+            L <span class="key-badge">D</span>
+          </button>
+          <button data-move="L'" class="cube-btn face-btn-l relative h-11 bg-white hover:bg-slate-50 rounded-xl font-extrabold text-sm text-slate-900 border border-slate-200 flex items-center justify-center">
+            L' <span class="key-badge">E</span>
+          </button>
+
+          <button data-move="F" class="cube-btn face-btn-f relative h-11 bg-white hover:bg-slate-50 rounded-xl font-extrabold text-sm text-slate-900 border border-slate-200 flex items-center justify-center">
+            F <span class="key-badge">H</span>
+          </button>
+          <button data-move="F'" class="cube-btn face-btn-f relative h-11 bg-white hover:bg-slate-50 rounded-xl font-extrabold text-sm text-slate-900 border border-slate-200 flex items-center justify-center">
+            F' <span class="key-badge">G</span>
+          </button>
+
+          <button data-move="D" class="cube-btn face-btn-d relative h-11 bg-white hover:bg-slate-50 rounded-xl font-extrabold text-sm text-slate-900 border border-slate-200 flex items-center justify-center">
+            D <span class="key-badge">S</span>
+          </button>
+          <button data-move="D'" class="cube-btn face-btn-d relative h-11 bg-white hover:bg-slate-50 rounded-xl font-extrabold text-sm text-slate-900 border border-slate-200 flex items-center justify-center">
+            D' <span class="key-badge">L</span>
+          </button>
+
+          <button data-move="B" class="cube-btn face-btn-b relative h-11 bg-white hover:bg-slate-50 rounded-xl font-extrabold text-sm text-slate-900 border border-slate-200 flex items-center justify-center">
+            B <span class="key-badge">W</span>
+          </button>
+          <button data-move="B'" class="cube-btn face-btn-b relative h-11 bg-white hover:bg-slate-50 rounded-xl font-extrabold text-sm text-slate-900 border border-slate-200 flex items-center justify-center">
+            B' <span class="key-badge">O</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Result Modal (No alert()) -->
+    <div id="result-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-sm p-4">
+      <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-xs p-6 text-center">
+        <h2 id="res-title" class="text-3xl font-black text-slate-900 mb-6">Bạn thắng</h2>
+
+        <div class="flex gap-2">
+          <button id="btn-modal-close" class="cube-btn flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-sm">
+            Đóng
+          </button>
+          <button id="btn-modal-rematch" class="cube-btn flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-sm">
+            Chơi lại
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /**
+       * ============================================================
+       * CẤU HÌNH & DANH SÁCH 20 BOT AI (450ms – 1400ms/bước)
+       * ============================================================
+       */
+      const TURN_DURATION_MS = 45;
+      const INSPECTION_DURATION_S = 15;
+
+      const BOT_ROSTER = [
+        { name: 'Minh Rùa', delay: 1400 },
+        { name: 'Lan Tập Chơi', delay: 1320 },
+        { name: 'Huy Nhẹ Nhàng', delay: 1250 },
+        { name: 'Trang Beginner', delay: 1180 },
+        { name: 'Khoa F2L', delay: 1120 },
+        { name: 'Vy Xoay Chậm', delay: 1060 },
+        { name: 'Nam Cube', delay: 1000 },
+        { name: 'Thảo 3x3', delay: 940 },
+        { name: 'Đức Speed', delay: 880 },
+        { name: 'Anh Thư', delay: 820 },
+        { name: 'Long Sub-20', delay: 760 },
+        { name: 'Bảo CFOP', delay: 710 },
+        { name: 'Ngọc OLL', delay: 670 },
+        { name: 'Tuấn PLL', delay: 630 },
+        { name: 'Khánh Pro', delay: 590 },
+        { name: 'Phúc Flash', delay: 560 },
+        { name: 'Sơn Lightning', delay: 530 },
+        { name: 'Kiệt Sub-10', delay: 500 },
+        { name: 'Quân WorldClass', delay: 475 },
+        { name: 'ZeroMax AI', delay: 450 }
+      ];
+
+      // Màu dịu mắt, mặt trắng #f1f5f9 nổi rõ trên nền sáng #eef2f7
+      const FACE_COLORS = {
+        U: 0xf1f5f9,
+        D: 0xfacc15,
+        R: 0xe11d48,
+        L: 0xf97316,
+        F: 0x16a34a,
+        B: 0x2563eb
+      };
+
+      // Chỉ 2 kiểu khối: Đen bo tròn (nắp tâm tròn) & Cổ điển
+      const SKIN_MODES = ['rounded_cap', 'classic'];
+      const SKIN_LABELS = {
+        rounded_cap: 'Đen bo tròn (nắp tâm tròn)',
+        classic: 'Cổ điển'
+      };
+      let currentSkinIndex = 0;
+      let controlMode = 'view'; // 'view' | 'fixed'
+
+      // Chỉ lưu Kỉ lục nhanh nhất (PB) bằng localStorage
+      const savedPB = localStorage.getItem('rubik_pb');
+      let playerPB = savedPB !== null ? parseFloat(savedPB) : null;
+      if (Number.isNaN(playerPB)) playerPB = null;
+
+      // DOM refs
+      const pbEl = document.getElementById('pb-val');
+      const timerEl = document.getElementById('timer-display');
+      const inspectionBadgeEl = document.getElementById('inspection-badge');
+      const inspectionBannerEl = document.getElementById('inspection-banner');
+      const inspectionBannerInnerEl = document.getElementById('inspection-banner-inner');
+      const inspectionBannerTextEl = document.getElementById('inspection-banner-text');
+      const movesEl = document.getElementById('moves-display');
+      const scrambleEl = document.getElementById('scramble-display');
+      const matchBadgeEl = document.getElementById('match-status-badge');
+      const botNameEl = document.getElementById('bot-name');
+      const botSpeedEl = document.getElementById('bot-speed');
+      const botStatusTextEl = document.getElementById('bot-status-text');
+      const botTimerEl = document.getElementById('bot-timer');
+      const botMovesEl = document.getElementById('bot-moves');
+      const botIdleOverlay = document.getElementById('bot-idle-overlay');
+      const botInspectOverlay = document.getElementById('bot-inspect-overlay');
+      const skinLabelEl = document.getElementById('skin-label');
+      const modeLabelEl = document.getElementById('mode-label');
+      const btnSoundEl = document.getElementById('btn-sound');
+
+      /**
+       * ============================================================
+       * ÂM THANH XOAY SPEEDCUBE CƠ KHÍ / NAM CHÂM (WEB AUDIO API)
+       * ============================================================
+       */
+      let audioCtx = null;
+      let noiseBuffer = null;
+      let soundEnabled = true;
+
+      function ensureAudioContext() {
+        try {
+          if (!audioCtx) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) return null;
+            audioCtx = new AudioContextClass();
+
+            // Tạo sẵn buffer white noise ngắn (60ms) để tái sử dụng mượt mà
+            const sampleRate = audioCtx.sampleRate;
+            const length = Math.floor(sampleRate * 0.06);
+            noiseBuffer = audioCtx.createBuffer(1, length, sampleRate);
+            const data = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < length; i++) {
+              data[i] = Math.random() * 2 - 1;
+            }
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+          return audioCtx;
+        } catch (err) {
+          return null;
+        }
+      }
+
+      function playCubeTurnSound(source = 'player') {
+        if (!soundEnabled) return;
+        const ctx = ensureAudioContext();
